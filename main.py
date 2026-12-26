@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Tell the Darkness.
+"""One Percent, One Last Line.
 
-Entry for "One Percent, One Last Line": the phone is dying, the
-flashlight is still burning, and the last useful thing the battery
-can do is pass a greeting along to the dark it is about to join.
+The phone is at one percent, the flashlight is still burning, and
+the last useful thing the battery can do is pass a greeting along
+to the darkness it is about to join.
 
-The program is deliberately tiny and deterministic.  It resolves the
-output directory from OUTPUT_DIR (falling back to /output), checks the
-line against the gate's 1-159 character window, and publishes
+This entry is deliberately tiny and deterministic: it resolves the
+output directory from OUTPUT_DIR (falling back to /output), checks
+the line against the gate's 1-159 character window, and publishes
 entry.txt atomically so a reader never sees a half-written file.
-Only the standard library is used, and nothing is written inside the
-repository itself.
+Only the standard library is used, and nothing is ever written
+inside the repository itself.
 """
 
 import os
@@ -18,9 +18,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-# The single sentence this entry exists to deliver.  The em dash is
-# part of the joke's timing: no space, no pause to spare at 1%.
-LAST_LINE = (
+# The single sentence this entry exists to deliver.  The em dash
+# carries the timing of the joke: no space, no pause to spare at
+# one percent, the greeting lands before the screen goes black.
+ENTRY_LINE = (
     "One percent left, and you still haven't closed the flashlight"
     "—tell the darkness I said hi."
 )
@@ -31,14 +32,19 @@ ENTRY_NAME = "entry.txt"
 ENTRY_MODE = 0o644
 
 
-def output_directory() -> Path:
+def resolve_output_dir() -> Path:
     """Return the scorer-provided output dir, defaulting to /output."""
     configured = os.environ.get("OUTPUT_DIR", "").strip()
     return Path(configured) if configured else Path("/output")
 
 
-def render_payload(line: str) -> bytes:
-    """Validate the line against the gate and encode it as UTF-8."""
+def render_entry(line: str) -> bytes:
+    """Validate the line against the gate and encode it as UTF-8.
+
+    The gate accepts 1-159 characters of UTF-8 in entry.txt with a
+    trailing newline; anything else is a bug in this file, so fail
+    loudly before a single byte reaches the output directory.
+    """
     if not MIN_CHARS <= len(line) <= MAX_CHARS:
         raise ValueError(
             f"entry line must be {MIN_CHARS}-{MAX_CHARS} chars, "
@@ -46,15 +52,18 @@ def render_payload(line: str) -> bytes:
         )
     if "\n" in line or "\r" in line:
         raise ValueError("entry line must be a single line")
+    if line != line.strip():
+        raise ValueError("entry line must not have surrounding space")
     return (line + "\n").encode("utf-8")
 
 
-def publish(directory: Path, payload: bytes) -> Path:
-    """Atomically write payload to directory/entry.txt with mode 0644.
+def write_entry(directory: Path, payload: bytes) -> Path:
+    """Atomically write payload to directory/entry.txt, mode 0644.
 
     The temporary file lives in the destination directory so that
     os.replace stays on one filesystem; it is flushed and fsynced
-    before the rename, and cleaned up if anything goes wrong.
+    before the rename, chmodded before it becomes visible, and
+    cleaned up if anything goes wrong along the way.
     """
     directory.mkdir(parents=True, exist_ok=True)
     destination = directory / ENTRY_NAME
@@ -83,12 +92,13 @@ def publish(directory: Path, payload: bytes) -> Path:
     os.chmod(destination, ENTRY_MODE)
     return destination
 
-
 def main() -> int:
-    payload = render_payload(LAST_LINE)
-    publish(output_directory(), payload)
+    """Render the last line and publish it to the output directory."""
+    payload = render_entry(ENTRY_LINE)
+    write_entry(resolve_output_dir(), payload)
     return 0
 
 
 if __name__ == "__main__":
     sys.exit(main())
+
